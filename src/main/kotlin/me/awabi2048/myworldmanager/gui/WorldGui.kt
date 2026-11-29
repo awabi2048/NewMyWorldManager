@@ -1060,7 +1060,6 @@ class WorldGui(private val plugin: MyWorldManager) {
                 val lang = plugin.languageManager
                 val worldFolderName = data.customWorldName ?: "my_world.${data.uuid}"
                 val world = Bukkit.getWorld(worldFolderName)
-                val worldFolder = plugin.worldService.resolveWorldDirectory(worldFolderName)
                 val isUnloaded = UnloadedWorldRegistry.isUnloaded(worldFolderName)
 
                 if (!me.awabi2048.myworldmanager.util.ChiyogamiUtil.isChiyogamiActive()) {
@@ -1074,10 +1073,14 @@ class WorldGui(private val plugin: MyWorldManager) {
                         )
                 }
 
+                // 一覧の表示は、欠落・競合・隔離中のワールドでも継続する。
+                // 読み込み済みワールドの計測にはディレクトリ解決自体が不要。
+                val hasWorldDirectory = world != null ||
+                        plugin.worldDirectoryResolver.inspect(worldFolderName)?.existingPath != null
                 val mspt =
                         if (world != null) {
                                 me.awabi2048.myworldmanager.util.ChiyogamiUtil.getWorldMspt(world)
-                        } else if (isUnloaded || worldFolder.exists()) {
+                        } else if (isUnloaded || hasWorldDirectory) {
                                 me.awabi2048.myworldmanager.util.ChiyogamiUtil.getWorldMspt(worldFolderName)
                         } else {
                                 null
@@ -1087,7 +1090,7 @@ class WorldGui(private val plugin: MyWorldManager) {
                         when {
                                 data.isArchived ->
                                         lang.getMessage(player, MyworldGuiAdminKeys.GUI_ADMIN_WORLD_ITEM_STATUS_ARCHIVED)
-                                world == null && worldFolder.exists() ->
+                                world == null && hasWorldDirectory ->
                                         lang.getMessage(player, MyworldGuiAdminKeys.GUI_ADMIN_WORLD_ITEM_MSPT_STATUS_UNLOADED)
                                 else -> null
                         }
@@ -1113,7 +1116,7 @@ class WorldGui(private val plugin: MyWorldManager) {
 
                 val reason =
                         when {
-                                world == null && !worldFolder.exists() ->
+                                world == null && !hasWorldDirectory ->
                                         lang.getMessage(
                                                 player,
                                                 MyworldGuiAdminKeys.GUI_ADMIN_WORLD_ITEM_MSPT_REASON_DIRECTORY_NOT_FOUND
