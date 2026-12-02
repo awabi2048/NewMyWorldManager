@@ -972,6 +972,12 @@ class WorldService(
     private fun loadWorldUnlocked(worldUuid: UUID): WorldLoadResult {
         val worldData = repository.findByUuid(worldUuid)
             ?: return WorldLoadResult.failure(WorldLoadFailure.DIRECTORY_MISSING)
+        if (worldData.isAdminManaged) {
+            val loaded = Bukkit.getWorld(NamespacedKey.fromString(worldData.worldKey) ?: return WorldLoadResult.failure(WorldLoadFailure.INVALID_KEY))
+                ?: worldData.customWorldName?.let(Bukkit::getWorld)
+            return if (loaded != null && (worldData.customWorldName == null || worldData.customWorldName == loaded.name)) WorldLoadResult.success(loaded, false)
+            else WorldLoadResult.failure(WorldLoadFailure.DIRECTORY_MISSING)
+        }
         val key = NamespacedKey.fromString(worldData.worldKey)
             ?: return WorldLoadResult.failure(WorldLoadFailure.INVALID_KEY)
         return loadWorldKeyUnlocked(key, worldData)
@@ -1055,6 +1061,10 @@ class WorldService(
     }
 
     private fun unloadWorldUnlocked(worldUuid: UUID, save: Boolean): Boolean {
+        if (repository.findByUuid(worldUuid)?.let(RootWorldProtection::isProtected) == true) {
+            plugin.logger.warning("Protected root/admin world: $worldUuid; use registration unlink instead of destructive operations.")
+            return false
+        }
         val worldData = repository.findByUuid(worldUuid) ?: return false
         val folderName = getWorldFolderName(worldData)
         val world = Bukkit.getWorld(folderName) ?: return true // すでにアンロードされている
@@ -1083,6 +1093,7 @@ class WorldService(
         save: Boolean,
         lease: WorldOperationLease? = null
     ): CompletableFuture<Boolean> {
+        if (repository.findByUuid(worldUuid)?.let(RootWorldProtection::isProtected) == true) return CompletableFuture.completedFuture(false)
         if (lease != null) {
             if (lease.worldUuid != worldUuid || !MyWorldManagerApi.isWorldOperationLeaseActive(lease)) {
                 return CompletableFuture.completedFuture(false)
@@ -1131,7 +1142,7 @@ class WorldService(
             // 呼び出し側の作業ロックで他操作との同時実行を防ぎます。
             return FailedWorldSnapshot(worldUuid, "operation lease is required for a loaded world: $worldUuid")
         }
-        return if (world.players.isEmpty()) {
+        return if (world.players.isEmpty() && !RootWorldProtection.isProtected(worldData)) {
             beginUnloadedSnapshot(worldUuid, dir, folderName, world)
         } else {
             beginOnlineSnapshot(worldUuid, dir, world)
@@ -1263,7 +1274,7 @@ class WorldService(
 
     /** ワールドフォルダ名を取得する（my_world.UUID または customWorldName） */
     fun getWorldFolderName(worldData: WorldData): String {
-        return NamespacedKey.fromString(worldData.worldKey)?.key
+        return worldData.customWorldName ?: NamespacedKey.fromString(worldData.worldKey)?.key
             ?: throw IllegalStateException("Invalid world_key for ${worldData.uuid}: ${worldData.worldKey}")
     }
 
@@ -1740,6 +1751,10 @@ class WorldService(
 
     /** ワールドを完全に削除する */
     fun deleteWorld(worldUuid: UUID, caller: CommandSender? = null): java.util.concurrent.CompletableFuture<Boolean> {
+        if (repository.findByUuid(worldUuid)?.let(RootWorldProtection::isProtected) == true) {
+            plugin.logger.warning("Protected root/admin world: $worldUuid; use registration unlink instead of destructive operations.")
+            return CompletableFuture.completedFuture(false)
+        }
         val future = java.util.concurrent.CompletableFuture<Boolean>()
         if (plugin.worldMigrationService.isPending(worldUuid)) {
             plugin.logger.info("World deletion rejected because migration is pending: $worldUuid")
@@ -1892,6 +1907,7 @@ class WorldService(
         worldUuid: UUID,
         lease: WorldOperationLease? = null,
     ): java.util.concurrent.CompletableFuture<Boolean> {
+        if (repository.findByUuid(worldUuid)?.let(RootWorldProtection::isProtected) == true) return CompletableFuture.completedFuture(false)
         val future = java.util.concurrent.CompletableFuture<Boolean>()
         if (plugin.worldMigrationService.isPending(worldUuid)) {
             plugin.logger.info("Maintenance deletion rejected because migration is pending: $worldUuid")
@@ -2031,6 +2047,7 @@ class WorldService(
             worldUuid: UUID,
             isAutomaticTransition: Boolean = false
     ): java.util.concurrent.CompletableFuture<Boolean> {
+        if (repository.findByUuid(worldUuid)?.let(RootWorldProtection::isProtected) == true) return CompletableFuture.completedFuture(false)
         val future = java.util.concurrent.CompletableFuture<Boolean>()
         if (plugin.worldMigrationService.isPending(worldUuid)) {
             plugin.logger.info("World archive rejected because migration is pending: $worldUuid")
@@ -2100,9 +2117,23 @@ class WorldService(
             owner: UUID,
             mode: me.awabi2048.myworldmanager.service.WorldService.ConversionMode
     ): java.util.concurrent.CompletableFuture<UUID?> {
-        val future = java.util.concurrent.CompletableFuture<UUID?>()
-        // 簡易実装
-        future.complete(null)
+        return convertWorldDetailed(world, owner, mode).thenApply { it.uuid }
+    }
+
+    fun convertWorldDetailed(
+        world: org.bukkit.World, owner: UUID, mode: ConversionMode
+    ): CompletableFuture<WorldConversionResult> {
+        val future = CompletableFuture<WorldConversionResult>()
+        val action = Runnable {
+            try { future.complete(WorldConversionService(plugin).convert(world, owner, mode)) }
+            catch (error: Exception) {
+                plugin.logger.log(Level.SEVERE, "World conversion dispatch failed", error)
+                future.complete(WorldConversionResult(reason = "変換処理に失敗しました。コンソールを確認してください。"))
+            }
+        }
+        if (Bukkit.isPrimaryThread()) action.run()
+        else try { Bukkit.getScheduler().runTask(plugin, action) }
+        catch (error: Exception) { future.complete(WorldConversionResult(reason = "変換処理を開始できませんでした。")) }
         return future
     }
 
@@ -2164,7 +2195,7 @@ class WorldService(
             updatedCount++
 
             // 期限切れワールドのアーカイブ（訪問統計等の日次処理とは独立して抑止可能）
-            if (WorldRuntimePolicies.isExpirationArchiveEnabled() && !worldData.isArchived) {
+            if (WorldRuntimePolicies.isExpirationArchiveEnabled() && !worldData.isArchived && !RootWorldProtection.isProtected(worldData)) {
                 try {
                     val expireDate = java.time.LocalDate.parse(worldData.expireDate, dateFormatter)
                     if (expireDate.isBefore(today)) {

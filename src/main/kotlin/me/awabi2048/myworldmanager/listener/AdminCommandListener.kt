@@ -207,13 +207,14 @@ class AdminCommandListener {
         }
 
         player.sendMessage("§eワールドの変換を開始します。しばらくお待ちください...")
-        plugin.worldService.convertWorld(currentWorld, player.uniqueId, mode).thenAccept {
-                uuid: java.util.UUID? ->
+        plugin.worldService.convertWorldDetailed(currentWorld, player.uniqueId, mode).thenAccept { result ->
+            val uuid = result.uuid
             Bukkit.getScheduler()
                     .runTask(
                             plugin,
                             Runnable {
                                 if (uuid != null) {
+                                    result.reason?.let { player.sendMessage("§e" + it) }
                                     player.sendMessage(
                                             "§a現在のワールド '$worldName' をMyWorldとして登録しました。(UUID: $uuid)"
                                     )
@@ -225,7 +226,7 @@ class AdminCommandListener {
                                         player.sendMessage("§a設定ファイルのみ生成されました。管理用ワールドとして扱われます。")
                                     }
                                 } else {
-                                    player.sendMessage("§cワールドの変換に失敗しました。")
+                                    player.sendMessage("§cワールドの変換に失敗しました: " + (result.reason ?: "理由不明"))
                                 }
                             }
                     )

@@ -51,7 +51,7 @@ class WorldUnloadService(private val plugin: MyWorldManager) {
 
         for (world in worlds) {
             val worldName = world.name
-            if (excludes.contains(worldName)) {
+            if (excludes.contains(worldName) || RootWorldProtection.isRoot(world)) {
                 emptySince.remove(worldName)
                 nextRetryAt.remove(worldName)
                 failureCount.remove(worldName)
@@ -70,7 +70,7 @@ class WorldUnloadService(private val plugin: MyWorldManager) {
 
             // Admin convert ワールドのチェック
             // sourceWorld == "CONVERT" かつ 名前の形式が my_world.<uuid> でない場合は除外
-            if (worldData.sourceWorld == "CONVERT" && !worldName.startsWith("my_world.")) {
+            if (worldData.isAdminManaged) {
                 emptySince.remove(worldName)
                 nextRetryAt.remove(worldName)
                 failureCount.remove(worldName)

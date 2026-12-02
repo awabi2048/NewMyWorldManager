@@ -497,6 +497,16 @@ class AdminCommandGui(private val plugin: MyWorldManager) {
         val isDanger = action != SettingsAction.ADMIN_CONVERT_ADMIN_CONFIRM
         val lang = plugin.languageManager
         val infoLore: MutableList<GuiLoreLine> = extraInfo.toMutableList()
+        if (action == SettingsAction.ADMIN_CONVERT_ADMIN_CONFIRM) {
+            infoLore.add(GuiLoreLine.Text("元ワールドの名前・地形・設定を維持して登録します。"))
+            infoLore.add(GuiLoreLine.Text("自動アンロード・アーカイブ・削除の対象外になります。"))
+        } else if (action == SettingsAction.ADMIN_CONVERT_NORMAL_CONFIRM) {
+            infoLore.add(GuiLoreLine.Text("現行MWM保存先へ移動し、通常のマイワールドとして管理します。"))
+            infoLore.add(GuiLoreLine.Text("所有者: " + player.name))
+            infoLore.add(GuiLoreLine.Text("難易度: イージー／自然発生抑制／通常のボーダー・期限を適用"))
+            infoLore.add(GuiLoreLine.Warning("ルート・退避先・Multiverse稼働中のワールドは変換できません。"))
+            infoLore.add(GuiLoreLine.Warning("事前にサーバーを停止してワールドをバックアップしてください。"))
+        }
         infoLore.add(GuiLoreLine.Spacer)
         infoLore.add(GuiLoreLine.Warning(lang.getMessage(player, CommonKeys.GUI_COMMON_CONFIRM_WARNING)))
 

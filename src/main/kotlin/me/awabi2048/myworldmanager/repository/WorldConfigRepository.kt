@@ -257,11 +257,20 @@ class WorldConfigRepository(private val plugin: JavaPlugin) {
 
     @Synchronized
     fun findByWorldKey(worldKey: String): WorldData? {
-        return cache.values.firstOrNull { it.worldKey == worldKey }
+        val direct = cache.values.filter { it.worldKey == worldKey }
+        if (direct.size > 1) return null
+        val loadedName = org.bukkit.NamespacedKey.fromString(worldKey)?.let { key ->
+            runCatching { org.bukkit.Bukkit.getWorld(key)?.name }.getOrNull()
+        }
+        val legacy = loadedName?.let { name ->
+            cache.values.filter { it.isAdminManaged && it.customWorldName == name }
+        }.orEmpty()
+        val candidates = (direct + legacy).distinctBy { it.uuid }
+        return candidates.singleOrNull()
     }
 
     private fun toWorldFolderName(worldData: WorldData): String {
-        return org.bukkit.NamespacedKey.fromString(worldData.worldKey)?.key
+        return worldData.customWorldName ?: org.bukkit.NamespacedKey.fromString(worldData.worldKey)?.key
             ?: throw IllegalStateException("Invalid world_key for ${worldData.uuid}: ${worldData.worldKey}")
     }
 

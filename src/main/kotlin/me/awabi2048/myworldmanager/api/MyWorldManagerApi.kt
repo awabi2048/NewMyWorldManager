@@ -776,7 +776,7 @@ object MyWorldManagerApi {
         return resolveFlightPermission(
             localRequest = localFlightRequest(player),
             gameMode = player.gameMode,
-            worldAllowsFlight = worldData.allowFlight,
+            worldAllowsFlight = if (worldData.isAdminManaged) true else worldData.allowFlight,
             policyAllowsFlight = { worldPlayerStatePolicies.all { it.evaluate(player, worldData).flightAllowed != false } },
         )
     }
@@ -787,7 +787,11 @@ object MyWorldManagerApi {
         if (player.gameMode == org.bukkit.GameMode.SPECTATOR) return
         val allowed = isFlightAllowed(player, worldData)
         if (!allowed && player.isFlying) player.isFlying = false
-        player.allowFlight = allowed
+        val ownsFlight = !worldData.isAdminManaged ||
+            localFlightRequest(player) != null ||
+            player.gameMode == org.bukkit.GameMode.CREATIVE ||
+            worldPlayerStatePolicies.any { it.evaluate(player, worldData).flightAllowed != null }
+        if (ownsFlight || !allowed) player.allowFlight = allowed
     }
 
     @JvmStatic

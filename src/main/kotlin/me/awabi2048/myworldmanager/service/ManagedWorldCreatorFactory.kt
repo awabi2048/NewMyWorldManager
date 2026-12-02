@@ -20,4 +20,8 @@ class ManagedWorldCreatorFactory(
             "Managed world dimension mismatch: key=${world.key} expected=$expected actual=$actual"
         }
     }
+
+    /** Rollback restores an external world's existing settings without MWM's End policy. */
+    fun conversionRollback(key: NamespacedKey, dimension: ManagedDimension, seed: Long): WorldCreator =
+        WorldCreator(key).environment(dimension.bukkitEnvironment).seed(seed)
 }

@@ -95,7 +95,7 @@ class EnvironmentLogicListener(private val plugin: MyWorldManager) : Listener {
         if (entity !is EnderDragon && entity !is EnderCrystal) return false
         val world = entity.world
         val worldData = plugin.worldConfigRepository.findByWorldName(world.name) ?: return false
-        return worldData.dimension == ManagedDimension.END
+        return !worldData.isAdminManaged && worldData.dimension == ManagedDimension.END
     }
 
     @EventHandler
@@ -103,6 +103,7 @@ class EnvironmentLogicListener(private val plugin: MyWorldManager) : Listener {
         val worldName = event.world.name
         val worldData = plugin.worldConfigRepository.findByWorldName(worldName) ?: return
 
+        if (worldData.isAdminManaged) return
         applyFixedBiomes(event, worldData)
 
         if (worldData.gravityValue != null || worldData.fixedScale != null) {

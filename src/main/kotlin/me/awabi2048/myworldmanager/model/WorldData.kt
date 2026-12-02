@@ -50,8 +50,14 @@ data class WorldData(
     val borderExpansionHistory: MutableList<BorderExpansionRecord> = mutableListOf(),
     val partialBiomes: MutableList<PartialBiomeData> = mutableListOf(),
     val tourSigns: MutableList<TourSignData> = mutableListOf(),
-    val tours: MutableList<TourData> = mutableListOf()
+    val tours: MutableList<TourData> = mutableListOf(),
+    val conversionMode: WorldConversionMode? = null
 ) : ConfigurationSerializable {
+
+    val isAdminManaged: Boolean
+        get() = conversionMode == WorldConversionMode.ADMIN ||
+            (conversionMode == null && sourceWorld == "CONVERT" &&
+                customWorldName != null && !customWorldName.startsWith("my_world."))
 
     fun latestBorderExpansionRecord(): BorderExpansionRecord? {
         return borderExpansionHistory.lastOrNull { it.levelAfter == borderExpansionLevel }
@@ -64,6 +70,7 @@ data class WorldData(
     override fun serialize(): Map<String, Any?> {
         return mutableMapOf(
             "schema_version" to CURRENT_SCHEMA_VERSION,
+            "conversion_mode" to conversionMode?.name,
             "uuid" to uuid.toString(),
             "dimension" to dimension.name,
             "name" to name,
@@ -75,8 +82,8 @@ data class WorldData(
             "members" to members.map { it.toString() },
             "moderators" to moderators.map { it.toString() },
             "publish_level" to publishLevel.name,
-            "spawn_pos_guest" to spawnPosGuest?.let { serializeLocation(it) },
-            "spawn_pos_member" to spawnPosMember?.let { serializeLocation(it) },
+            "spawn_pos_guest" to spawnPosGuest?.let { serializeLocation(it, preserveCoordinates = isAdminManaged) },
+            "spawn_pos_member" to spawnPosMember?.let { serializeLocation(it, preserveCoordinates = isAdminManaged) },
             "border_center_pos" to borderCenterPos?.let { serializeLocation(it) },
             "border_expansion_level" to borderExpansionLevel,
             "is_archived" to isArchived,
@@ -145,6 +152,7 @@ data class WorldData(
 
             val uuid = UUID.fromString(args["uuid"] as String)
             val customWorldName = args["custom_world_name"] as? String
+            val adminManaged = args["conversion_mode"] == "ADMIN" || (args["conversion_mode"] == null && args["source_world"] == "CONVERT" && customWorldName != null && !customWorldName.startsWith("my_world."))
             return WorldData(
                 uuid = uuid,
                 dimension = ManagedDimension.parse(
@@ -160,8 +168,8 @@ data class WorldData(
                 members = (args["members"] as? List<*>)?.mapNotNull { try { UUID.fromString(it as String) } catch (e: Exception) { null } }?.toMutableList() ?: mutableListOf(),
                 moderators = (args["moderators"] as? List<*>)?.mapNotNull { try { UUID.fromString(it as String) } catch (e: Exception) { null } }?.toMutableList() ?: mutableListOf(),
                 publishLevel = PublishLevel.valueOf(args["publish_level"] as String),
-                spawnPosGuest = deserializeLocation(args["spawn_pos_guest"]),
-                spawnPosMember = deserializeLocation(args["spawn_pos_member"]),
+                spawnPosGuest = deserializeLocation(args["spawn_pos_guest"], preserveCoordinates = adminManaged),
+                spawnPosMember = deserializeLocation(args["spawn_pos_member"], preserveCoordinates = adminManaged),
                 borderCenterPos = deserializeLocation(args["border_center_pos"]),
                 borderExpansionLevel = args["border_expansion_level"] as Int,
                 isArchived = args["is_archived"] as Boolean,
@@ -180,6 +188,7 @@ data class WorldData(
                 archivedAt = args["archived_at"] as? String,
                 archiveTransitionType = args["archive_transition_type"] as? String,
                 customWorldName = customWorldName,
+                conversionMode = (args["conversion_mode"] as? String)?.let(WorldConversionMode::valueOf),
                 worldKey = args["world_key"] as? String
                     ?: throw IllegalArgumentException("world_keyがありません: $uuid"),
                 gravityValue = (args["gravity_value"] as? Number)?.toDouble() ?: DEFAULT_GRAVITY,
@@ -222,32 +231,33 @@ data class WorldData(
             )
         }
 
-        private fun serializeLocation(loc: Location): Map<String, Any?> {
+        private fun serializeLocation(loc: Location, preserveCoordinates: Boolean = false): Map<String, Any?> {
             return mapOf(
                 "world_key" to loc.world?.key?.toString(),
-                "x" to loc.blockX,
-                "y" to loc.blockY,
-                "z" to loc.blockZ,
+                "x" to if (preserveCoordinates) loc.x else loc.blockX,
+                "y" to if (preserveCoordinates) loc.y else loc.blockY,
+                "z" to if (preserveCoordinates) loc.z else loc.blockZ,
                 "yaw" to loc.yaw,
                 "pitch" to loc.pitch
             )
         }
 
-        private fun deserializeLocation(obj: Any?): Location? {
+        private fun deserializeLocation(obj: Any?, preserveCoordinates: Boolean = false): Location? {
             if (obj == null) return null
             if (obj is Map<*, *>) {
                 try {
                     val worldKey = obj["world_key"] as? String
-                    val x = (obj["x"] as Number).toInt()
-                    val y = (obj["y"] as Number).toInt()
-                    val z = (obj["z"] as Number).toInt()
+                    val x = (obj["x"] as Number).toDouble()
+                    val y = (obj["y"] as Number).toDouble()
+                    val z = (obj["z"] as Number).toDouble()
                     val yaw = (obj["yaw"] as? Number)?.toFloat() ?: 0.0f
                     val pitch = (obj["pitch"] as? Number)?.toFloat() ?: 0.0f
                     
                     val world = worldKey
                         ?.let(org.bukkit.NamespacedKey::fromString)
                         ?.let(org.bukkit.Bukkit::getWorld)
-                    return Location(world, x + 0.5, y.toDouble(), z + 0.5, yaw, pitch)
+                    return if (preserveCoordinates) Location(world, x, y, z, yaw, pitch)
+                        else Location(world, x.toInt() + 0.5, y.toInt().toDouble(), z.toInt() + 0.5, yaw, pitch)
                 } catch (e: Exception) {
                     return null
                 }

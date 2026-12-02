@@ -88,7 +88,7 @@ class CustomItemListener(private val plugin: MyWorldManager) : Listener {
 
                 // Correct World Check
                 val worldName = player.world.name
-                if (!worldName.startsWith("my_world.")) {
+                if (!worldName.startsWith("my_world.") || plugin.worldConfigRepository.findByWorldName(worldName)?.isAdminManaged == true) {
                     player.sendMessage(plugin.languageManager.getMessage(player, CommonKeys.ERROR_CUSTOM_ITEM_BIOME_WORLD_ONLY))
                     return
                 }
