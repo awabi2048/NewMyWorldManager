@@ -24,16 +24,19 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     override fun applyAll(worldUuid: UUID): Boolean {
         val worldData = plugin.worldConfigRepository.findByUuid(worldUuid) ?: return false
+        if (worldData.isAdminManaged) return false
         val world = resolveWorld(worldData) ?: return false
         return applyAll(world, worldData)
     }
 
     fun applyAll(world: World): Boolean {
         val worldData = plugin.worldConfigRepository.findByWorldName(world.name) ?: return false
+        if (worldData.isAdminManaged) return false
         return applyAll(world, worldData)
     }
 
     fun applyAll(world: World, worldData: WorldData): Boolean {
+        if (worldData.isAdminManaged) return true
         applyWeather(world, worldData)
         applyTime(world, worldData)
         applyAttributes(world, worldData)
@@ -44,6 +47,7 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     override fun applyWeather(worldUuid: UUID): Boolean {
         val worldData = plugin.worldConfigRepository.findByUuid(worldUuid) ?: return false
+        if (worldData.isAdminManaged) return false
         val world = resolveWorld(worldData) ?: return false
         applyWeather(world, worldData)
         return true
@@ -51,12 +55,14 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     fun applyWeather(world: World): Boolean {
         val worldData = plugin.worldConfigRepository.findByWorldName(world.name) ?: return false
+        if (worldData.isAdminManaged) return false
         applyWeather(world, worldData)
         return true
     }
 
     override fun applyTime(worldUuid: UUID): Boolean {
         val worldData = plugin.worldConfigRepository.findByUuid(worldUuid) ?: return false
+        if (worldData.isAdminManaged) return false
         val world = resolveWorld(worldData) ?: return false
         applyTime(world, worldData)
         return true
@@ -64,12 +70,14 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     fun applyTime(world: World): Boolean {
         val worldData = plugin.worldConfigRepository.findByWorldName(world.name) ?: return false
+        if (worldData.isAdminManaged) return false
         applyTime(world, worldData)
         return true
     }
 
     override fun applyAttributes(worldUuid: UUID): Boolean {
         val worldData = plugin.worldConfigRepository.findByUuid(worldUuid) ?: return false
+        if (worldData.isAdminManaged) return false
         val world = resolveWorld(worldData) ?: return false
         applyAttributes(world, worldData)
         return true
@@ -77,6 +85,7 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     override fun applyFlight(worldUuid: UUID): Boolean {
         val worldData = plugin.worldConfigRepository.findByUuid(worldUuid) ?: return false
+        if (worldData.isAdminManaged) return false
         val world = resolveWorld(worldData) ?: return false
         applyFlight(world, worldData)
         return true
@@ -94,6 +103,7 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
     fun applyAttributes(entity: Entity, worldName: String) {
         if (entity !is LivingEntity) return
         val worldData = plugin.worldConfigRepository.findByWorldName(worldName) ?: return
+        if (worldData.isAdminManaged) return
         // 重力はワールド物理として全LivingEntityへ適用する。
         applyGravity(entity, worldData.gravityValue)
         if (entity is Player) {
@@ -107,13 +117,14 @@ class WorldEnvironmentService(private val plugin: MyWorldManager) : ApiWorldEnvi
 
     fun applyFlight(player: Player, worldName: String): Boolean {
         val worldData = plugin.worldConfigRepository.findByWorldName(worldName) ?: return false
+        if (worldData.isAdminManaged) return false
         MyWorldManagerApi.syncWorldPlayerState(player, worldData)
         return true
     }
 
     fun computeFlightAllowed(player: Player, worldName: String): Boolean? {
         if (player.gameMode == GameMode.CREATIVE || player.gameMode == GameMode.SPECTATOR) return true
-        return plugin.worldConfigRepository.findByWorldName(worldName)?.allowFlight
+        return plugin.worldConfigRepository.findByWorldName(worldName)?.takeUnless { it.isAdminManaged }?.allowFlight
     }
 
     private fun applyWeather(world: World, worldData: WorldData) {

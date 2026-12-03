@@ -81,13 +81,13 @@ class PortalManager(private val plugin: MyWorldManager) {
     private val gateCache = ConcurrentHashMap<String, MutableList<PortalData>>() // WorldName -> Gate portals
 
     private fun normalizeWorldKey(identifier: String): String {
-        return if (':' in identifier) {
-            NamespacedKey.fromString(identifier)?.toString()
-                ?: throw IllegalArgumentException("不正なワールドキーです: $identifier")
-        } else {
-            NamespacedKey.minecraft(identifier).toString()
-        }
+        return resolveWorldKey(identifier) ?: throw IllegalArgumentException("不正なワールドキーです: $identifier")
     }
+
+    private fun resolveWorldKey(identifier: String): String? =
+        PortalWorldIdentity.resolve(identifier, Bukkit::getWorld) { name ->
+            plugin.worldConfigRepository.findByWorldName(name)?.worldKey
+        }
 
     private fun worldByKey(worldKey: String): World? {
         val key = NamespacedKey.fromString(worldKey) ?: return null
@@ -198,7 +198,7 @@ class PortalManager(private val plugin: MyWorldManager) {
 
     fun refreshWorldDisplayLifecycle(worldName: String?) {
         if (worldName.isNullOrBlank()) return
-        val worldKey = normalizeWorldKey(worldName)
+        val worldKey = resolveWorldKey(worldName) ?: return
 
         val world = worldByKey(worldKey)
         if (world == null || world.players.isEmpty()) {
@@ -875,7 +875,7 @@ class PortalManager(private val plugin: MyWorldManager) {
        * ワールドアンロード時にそのワールドのTextDisplayをメモリマップから削除
        */
       fun cleanupWorld(worldName: String) {
-          val worldKey = normalizeWorldKey(worldName)
+          val worldKey = resolveWorldKey(worldName) ?: return
           activeDisplayWorlds.remove(worldKey)
           val portalIdsToRemove = mutableListOf<UUID>()
           val displayUuidsToRemove = mutableListOf<UUID>()

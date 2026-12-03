@@ -766,12 +766,9 @@ class PortalListener(private val plugin: MyWorldManager) : Listener {
     }
 
     private fun normalizeWorldKey(identifier: String): String {
-        return if (':' in identifier) {
-            NamespacedKey.fromString(identifier)?.toString()
-                ?: throw IllegalArgumentException("不正なワールドキーです: $identifier")
-        } else {
-            NamespacedKey.minecraft(identifier).toString()
-        }
+        return me.awabi2048.myworldmanager.service.PortalWorldIdentity.resolve(identifier, Bukkit::getWorld) { name ->
+            plugin.worldConfigRepository.findByWorldName(name)?.worldKey
+        } ?: throw IllegalArgumentException("不正なワールドキーです: $identifier")
     }
 
      /**

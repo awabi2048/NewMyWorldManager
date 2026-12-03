@@ -15,7 +15,10 @@ class WorldDirectoryResolver(
 
     fun inspect(folderName: String): WorldDirectoryResolution? {
         if (!isValidFolderName(folderName)) return null
-        return inspect(NamespacedKey.minecraft(folderName))
+        // An external directory name is not necessarily a valid lowercase resource key.
+        // Never lowercase/rename it or let a diagnostic call abort plugin startup.
+        val key = NamespacedKey.fromString("minecraft:$folderName") ?: return null
+        return inspect(key)
     }
 
     /**

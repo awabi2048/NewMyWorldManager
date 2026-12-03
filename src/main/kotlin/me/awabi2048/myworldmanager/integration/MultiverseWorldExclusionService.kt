@@ -2,6 +2,8 @@ package me.awabi2048.myworldmanager.integration
 
 import me.awabi2048.myworldmanager.MyWorldManager
 import me.awabi2048.myworldmanager.repository.WorldConfigRepository
+import me.awabi2048.myworldmanager.model.WorldData
+import me.awabi2048.myworldmanager.service.RootWorldProtection
 import org.bukkit.Bukkit
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -57,14 +59,20 @@ class MultiverseWorldExclusionService(
             val worldManager = api.javaClass.getMethod("getWorldManager").invoke(api)
             val registeredWorlds = worldManager.javaClass.getMethod("getWorlds").invoke(worldManager) as? Collection<*>
                 ?: return
-            val configuredNames = repository.findAll()
-                .mapTo(mutableSetOf()) { it.customWorldName ?: "my_world.${it.uuid}" }
+            val configuredWorlds = repository.findAll()
+            val protectedIds = configuredWorlds.filter(RootWorldProtection::isProtected).mapTo(mutableSetOf()) { it.uuid }
 
             var removed = 0
             registeredWorlds.filterNotNull().forEach { multiverseWorld ->
                 val name = multiverseWorld.javaClass.getMethod("getName").invoke(multiverseWorld) as? String
                     ?: return@forEach
-                if (name !in configuredNames && !isDefaultMyWorldName(name)) return@forEach
+                val key = multiverseWorld.javaClass.methods
+                    .firstOrNull { it.name == "getKey" && it.parameterCount == 0 }
+                    ?.invoke(multiverseWorld)?.toString()
+                if (!shouldRemoveRegistration(name, key, configuredWorlds, protectedIds)) return@forEach
+                val loaded = key?.let(org.bukkit.NamespacedKey::fromString)?.let(Bukkit::getWorld)
+                    ?: Bukkit.getWorld(name)
+                if (loaded != null && RootWorldProtection.isRoot(loaded)) return@forEach
 
                 val optionsClass = Class.forName(REMOVE_OPTIONS_CLASS, true, loader)
                 val options = optionsClass.methods
@@ -100,5 +108,17 @@ class MultiverseWorldExclusionService(
         private val DEFAULT_MY_WORLD_PATTERN = Regex("^my_world\\.[0-9a-fA-F-]{36}$")
 
         internal fun isDefaultMyWorldName(name: String): Boolean = DEFAULT_MY_WORLD_PATTERN.matches(name)
+
+        /** Admin/root exclusions win even when the registration has a normal-looking name. */
+        internal fun shouldRemoveRegistration(
+            name: String, key: String?, worlds: List<WorldData>, protectedIds: Set<java.util.UUID> = emptySet()
+        ): Boolean {
+            val matching = worlds.filter {
+                (key != null && it.worldKey == key) ||
+                    (it.customWorldName ?: "my_world.${it.uuid}") == name
+            }
+            if (matching.any { it.isAdminManaged || it.uuid in protectedIds }) return false
+            return matching.isNotEmpty() || isDefaultMyWorldName(name)
+        }
     }
 }

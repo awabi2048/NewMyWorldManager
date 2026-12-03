@@ -14,19 +14,19 @@ class PortalDisplayLifecycleListener(private val plugin: MyWorldManager) : Liste
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onJoin(event: PlayerJoinEvent) {
-        plugin.portalManager.refreshWorldDisplayLifecycle(event.player.world.name)
+        plugin.portalManager.refreshWorldDisplayLifecycle(event.player.world.key.toString())
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onWorldChange(event: PlayerChangedWorldEvent) {
         if (MyWorldManagerApi.isLogoutRelocation(event.player)) return
-        plugin.portalManager.refreshWorldDisplayLifecycle(event.from.name, event.player.world.name)
+        plugin.portalManager.refreshWorldDisplayLifecycle(event.from.key.toString(), event.player.world.key.toString())
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
         val worldName = MyWorldManagerApi.getLogoutRelocationOrigin(event.player)
-            ?: event.player.world.name
+            ?: event.player.world.key.toString()
         Bukkit.getScheduler().runTask(plugin, Runnable {
             plugin.portalManager.refreshWorldDisplayLifecycle(worldName)
         })

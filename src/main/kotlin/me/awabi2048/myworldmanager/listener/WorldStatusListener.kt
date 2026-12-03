@@ -13,7 +13,7 @@ class WorldStatusListener(private val plugin: MyWorldManager) : Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onWorldUnload(event: WorldUnloadEvent) {
         UnloadedWorldRegistry.register(event.world.name)
-        plugin.portalManager.cleanupWorld(event.world.name)
+        plugin.portalManager.cleanupWorld(event.world.key.toString())
     }
 
     @EventHandler
