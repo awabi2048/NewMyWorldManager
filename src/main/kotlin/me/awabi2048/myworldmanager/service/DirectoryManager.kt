@@ -6,6 +6,7 @@ import me.awabi2048.myworldmanager.migration.WorldDirectoryState
 import me.awabi2048.myworldmanager.repository.TemplateRepository
 import me.awabi2048.myworldmanager.repository.WorldConfigRepository
 import java.io.File
+import org.bukkit.NamespacedKey
 
 class DirectoryManager(
     private val plugin: MyWorldManager,
@@ -22,8 +23,13 @@ class DirectoryManager(
         val archiveFolder = File(plugin.dataFolder.parentFile.parentFile, "archived_worlds")
         
         for (world in allWorlds) {
+            // Admin worlds remain externally owned. Their original folder names can contain
+            // uppercase characters and their real keys/physical paths need not match MWM's layout.
+            // Do not classify them as missing/legacy managed directories or migrate them.
+            if (world.isAdminManaged) continue
             val folderName = world.customWorldName ?: "my_world.${world.uuid}"
-            val resolution = if (world.isArchived) null else plugin.worldDirectoryResolver.inspect(folderName)
+            val key = NamespacedKey.fromString(world.worldKey)
+            val resolution = if (world.isArchived) null else key?.let { plugin.worldDirectoryResolver.inspect(it) }
             if (resolution?.state == WorldDirectoryState.CONFLICT) {
                 conflictingWorlds.add(
                     "「${world.name}」 (UUID: ${world.uuid}, Legacy: ${resolution.legacyPath}, Current: ${resolution.currentPath})"
