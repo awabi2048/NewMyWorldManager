@@ -975,8 +975,15 @@ class WorldService(
         if (worldData.isAdminManaged) {
             val loaded = Bukkit.getWorld(NamespacedKey.fromString(worldData.worldKey) ?: return WorldLoadResult.failure(WorldLoadFailure.INVALID_KEY))
                 ?: worldData.customWorldName?.let(Bukkit::getWorld)
-            return if (loaded != null && (worldData.customWorldName == null || worldData.customWorldName == loaded.name)) WorldLoadResult.success(loaded, false)
-            else WorldLoadResult.failure(WorldLoadFailure.DIRECTORY_MISSING)
+            if (loaded == null) {
+                plugin.logger.warning("[AdminWorld] External world is not loaded: key=${worldData.worldKey} originalName=${worldData.customWorldName}; restore its external manager registration. No world will be generated.")
+                return WorldLoadResult.failure(WorldLoadFailure.BUKKIT_LOAD_FAILED)
+            }
+            if (worldData.customWorldName != null && worldData.customWorldName != loaded.name) {
+                plugin.logger.warning("[AdminWorld] Runtime name mismatch: key=${worldData.worldKey} expected=${worldData.customWorldName} actual=${loaded.name}; check Multiverse read-only.legacy-world-name. No directory will be renamed.")
+                return WorldLoadResult.failure(WorldLoadFailure.BUKKIT_LOAD_FAILED)
+            }
+            return WorldLoadResult.success(loaded, false)
         }
         val key = NamespacedKey.fromString(worldData.worldKey)
             ?: return WorldLoadResult.failure(WorldLoadFailure.INVALID_KEY)
