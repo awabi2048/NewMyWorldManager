@@ -462,7 +462,9 @@ class PlayerStatsRepository(private val plugin: MyWorldManager) {
         config.set("unlocked_world_slot", stats.unlockedWorldSlot)
         config.set("registered_warp", stats.registeredWarp.map { it.toString() })
         val favoriteSection = config.createSection("favorite_worlds")
-        stats.favoriteWorlds.forEach { (uuid, date) -> favoriteSection.set(uuid.toString(), date) }
+        stats.favoriteWorlds.forEach { (uuid, date) ->
+            favoriteSection.set(uuid.toString(), FavoriteRegistrationTimestamp.normalize(date))
+        }
         val visitedSection = config.createSection("visited_worlds")
         stats.visitedWorlds.forEach { (uuid, date) -> visitedSection.set(uuid.toString(), date) }
         config.set("world_display_order", stats.worldDisplayOrder.map { it.toString() })
