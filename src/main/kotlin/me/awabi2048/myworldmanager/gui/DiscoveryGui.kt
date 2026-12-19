@@ -347,8 +347,7 @@ class DiscoveryGui(private val plugin: MyWorldManager) {
                                 )
                                 return MenuActionResult.Rejected()
                         }
-                        val date = java.time.LocalDate.now()
-                                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+                        val date = me.awabi2048.myworldmanager.util.FavoriteRegistrationTimestamp.now()
                         stats.favoriteWorlds[worldData.uuid] = date
                         worldData.favorite++
                         added = true
